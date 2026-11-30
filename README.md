@@ -71,7 +71,7 @@ For some examples, see the tests that are used within this repository:
 
 NOTE: The Alloy instances *do not* deploy the PodLogs CRD, nor does it support the `crds` field in the `spec`.
 
-### Use a distroless Alloy image
+### Use a distroless Alloy image (experimental)
 
 Set `spec.image.distroless` on an Alloy instance to use the experimental distroless image:
 
