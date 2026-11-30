@@ -4,8 +4,8 @@
   "author": "Grafana Alloy Operator maintainers",
   "role": "Project maintainers",
   "timestamp": "2026-06-16T00:00:00Z",
-  "last_updated": "2026-06-16T00:00:00Z",
-  "version": 1,
+  "last_updated": "2026-11-30T00:00:00Z",
+  "version": 2,
   "tooling": "Reachability for Go entries assessed with govulncheck (binary mode); see .vex/README.md",
   "statements": [
     {
@@ -319,6 +319,61 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "OpenTelemetry-Go PATH-hijacking RCE affects only GOOS=bsd/solaris resource detectors; this image is GOOS=linux, so the vulnerable code path cannot execute."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-84303",
+        "aliases": ["GHSA-qc2q-p7wx-3px3"]
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/google.golang.org/grpc@v1.80.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "xDS RBAC HTTP filter mixed-case header-matcher bypass. The vulnerable code lives in grpc-go's xDS packages (internal/xds/rbac); no google.golang.org/grpc/xds or rbac package is linked into the helm-operator binary (checked with `go tool nm`). The operator also runs no gRPC server: grpc.NewServer is not linked."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-84304",
+        "aliases": ["GHSA-vp52-pcj8-j9qc"]
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/google.golang.org/grpc@v1.80.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Heap exhaustion from a client sending many tiny HTTP/2 DATA frames to a gRPC server. grpc-go's server transport methods are linked (kept as methods of the *grpc.Server type), but nothing in the binary can construct a server or a client connection: grpc.NewServer, grpc.NewClient, grpc.Dial/DialContext and the otlptracegrpc exporter constructors are all absent from the symbol table (checked with `go tool nm`/`go tool objdump`). The operator opens no gRPC listener; its only network peer is the Kubernetes API server over HTTPS."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-84445",
+        "aliases": ["GHSA-2v4p-qf9q-27wj"]
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/google.golang.org/grpc@v1.80.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Panic in the xDS routing interceptor installed by xds.NewGRPCServer when a request has no :authority or Host header. No google.golang.org/grpc/xds package is linked into the helm-operator binary (checked with `go tool nm`), and grpc.NewServer is not linked, so the operator runs no gRPC server of any kind."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-hrxh-6v49-42gf"
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/google.golang.org/grpc@v1.80.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Three gRPC server issues: xDS RBAC fail-open on Metadata/RequestedServerName matchers, an xDS RBAC panic on NOT rules, and an HTTP/2 Rapid Reset mitigation bypass in the server transport. The xDS RBAC code is not linked into the binary at all. The server transport methods are linked, but grpc.NewServer is not, so no gRPC server can be constructed or reached (checked with `go tool nm`/`go tool objdump`). The operator opens no gRPC listener."
     }
   ]
 }
