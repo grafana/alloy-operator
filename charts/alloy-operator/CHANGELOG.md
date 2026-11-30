@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Update the Docker unit-test runner to fix a crash when reporting RBAC validation tests. (@x1unix)
 * Document the experimental Alloy distroless image option and add an integration test for it. (@x1unix)
 
 ## 0.10.0
