@@ -64,11 +64,40 @@ The `spec` section supports all fields in the
 For some examples, see the tests that are used within this repository:
 
 * [Basic Alloy instance](tests/integration/basic/alloy.yaml)
+* [Distroless Alloy instance](tests/integration/distroless/alloy.yaml)
 * [DaemonSet with HostPath volume mounts](tests/integration/daemonset-with-volumes/alloy.yaml)
 * [StatefulSet with WAL](tests/integration/statefulset-with-wal/alloy.yaml)
 * [Remote Configuration](tests/platform/remote-config/alloy.yaml)
 
 NOTE: The Alloy instances *do not* deploy the PodLogs CRD, nor does it support the `crds` field in the `spec`.
+
+### Use a distroless Alloy image (experimental)
+
+Set `spec.image.distroless` on an Alloy instance to use the experimental distroless image:
+
+```yaml
+apiVersion: collectors.grafana.com/v1alpha1
+kind: Alloy
+metadata:
+  name: alloy-distroless
+spec:
+  image:
+    distroless: true
+  alloy:
+    configMap:
+      content: |-
+        logging {
+          level = "info"
+        }
+```
+
+This appends `-distroless` suffix to `spec.image.tag`, or to the embedded Alloy chart's default image tag when no tag is set.
+The default is `false`. When `spec.image.digest` is set, the digest takes precedence and the flag has no effect.
+To pin a distroless image, set `spec.image.digest` to that image's digest. This option applies to Linux Alloy images and
+leaves the config-reloader image unchanged.
+
+Set this field on the Alloy resource rather than on the operator chart's own `image` settings, which configure the
+operator container.
 
 ## Contributing
 

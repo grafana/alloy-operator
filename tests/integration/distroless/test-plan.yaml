@@ -1,0 +1,35 @@
+---
+apiVersion: helm-chart-toolbox.grafana.com/v1
+kind: TestPlan
+name: distroless
+
+subject:
+  releaseName: alloy-operator
+  path: ../../../charts/alloy-operator
+  namespace: operator
+
+  postInstall:
+    files: [alloy.yaml]
+
+cluster:
+  type: kind
+
+dependencies:
+  - preset: prometheus
+
+tests:
+  - type: kubernetes-objects-test
+    values:
+      checks:
+        - kind: DaemonSet
+          name: alloy-distroless
+          namespace: default
+  - type: query-test
+    values:
+      tests:
+        - env:
+            PROMETHEUS_URL: >-
+              http://prometheus-server.prometheus.svc:9090/api/v1/query
+          queries:
+            - query: alloy_build_info{job="integrations/self"}
+              type: promql
