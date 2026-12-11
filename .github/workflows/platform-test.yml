@@ -105,11 +105,10 @@ jobs:
       - name: Fetch Azure Credentials from Vault
         if: ${{ steps.check-cluster-config.outputs.cluster-type == 'aks' }}
         id: get-azure-credentials
-        uses: grafana/shared-workflows/actions/get-vault-secrets@a37de51f3d713a30a9e4b21bcdfbd38170020593  # v1.3.0
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         env:
           VAULT_REPO_SECRET_NAME: azure
         with:
-          export_env: false
           repo_secrets: |
             AZURE_CLIENT_ID=${{ env.VAULT_REPO_SECRET_NAME }}:client-id
             AZURE_CLIENT_SECRET=${{ env.VAULT_REPO_SECRET_NAME }}:client-secret
@@ -122,10 +121,10 @@ jobs:
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3.1.0
         with:
           creds: >-
-            {"clientId":"${{ fromJSON(steps.get-azure-credentials.outputs.secrets).AZURE_CLIENT_ID }}",
-            "clientSecret":"${{ fromJSON(steps.get-azure-credentials.outputs.secrets).AZURE_CLIENT_SECRET }}",
-            "tenantId":"${{ fromJSON(steps.get-azure-credentials.outputs.secrets).AZURE_TENANT_ID }}",
-            "subscriptionId":"${{ fromJSON(steps.get-azure-credentials.outputs.secrets).AZURE_SUBSCRIPTION_ID }}"}
+            {"clientId":"${{ fromJSON(steps.get-azure-credentials.outputs.secrets || '{}').AZURE_CLIENT_ID }}",
+            "clientSecret":"${{ fromJSON(steps.get-azure-credentials.outputs.secrets || '{}').AZURE_CLIENT_SECRET }}",
+            "tenantId":"${{ fromJSON(steps.get-azure-credentials.outputs.secrets || '{}').AZURE_TENANT_ID }}",
+            "subscriptionId":"${{ fromJSON(steps.get-azure-credentials.outputs.secrets || '{}').AZURE_SUBSCRIPTION_ID }}"}
 
       - name: Set Azure default resource group
         if: ${{ steps.check-cluster-config.outputs.cluster-type == 'aks' }}
@@ -146,11 +145,10 @@ jobs:
       - name: Fetch AWS Credentials from Vault
         if: ${{ steps.check-cluster-config.outputs.cluster-type == 'eks' }}
         id: get-aws-credentials
-        uses: grafana/shared-workflows/actions/get-vault-secrets@a37de51f3d713a30a9e4b21bcdfbd38170020593  # v1.3.0
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         env:
           VAULT_REPO_SECRET_NAME: aws
         with:
-          export_env: false
           repo_secrets: |
             AWS_ACCESS_KEY_ID=${{ env.VAULT_REPO_SECRET_NAME }}:access-key-id
             AWS_SECRET_ACCESS_KEY=${{ env.VAULT_REPO_SECRET_NAME }}:secret-access-key
@@ -159,25 +157,24 @@ jobs:
         if: ${{ steps.check-cluster-config.outputs.cluster-type == 'eks' }}
         uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5  # v6.3.1
         with:
-          aws-access-key-id: '${{ fromJSON(steps.get-aws-credentials.outputs.secrets).AWS_ACCESS_KEY_ID }}'
-          aws-secret-access-key: '${{ fromJSON(steps.get-aws-credentials.outputs.secrets).AWS_SECRET_ACCESS_KEY }}'
+          aws-access-key-id: ${{ fromJSON(steps.get-aws-credentials.outputs.secrets || '{}').AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ fromJSON(steps.get-aws-credentials.outputs.secrets || '{}').AWS_SECRET_ACCESS_KEY }}
           aws-region: ap-northeast-2
 
       - name: Fetch GCP Credentials from Vault
         if: ${{ steps.check-cluster-config.outputs.cluster-type == 'gke' }}
         id: get-gcp-service-account-token
-        uses: grafana/shared-workflows/actions/get-vault-secrets@a37de51f3d713a30a9e4b21bcdfbd38170020593  # v1.3.0
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         env:
           VAULT_REPO_SECRET_NAME: gcp
         with:
-          export_env: false
           repo_secrets: GCP_SERVICE_ACCOUNT_TOKEN=${{ env.VAULT_REPO_SECRET_NAME }}:service-account-token
 
       - name: Configure GCP Credentials
         if: ${{ steps.check-cluster-config.outputs.cluster-type == 'gke' }}
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3.0.0
         with:
-          credentials_json: '${{ fromJSON(steps.get-gcp-service-account-token.outputs.secrets).GCP_SERVICE_ACCOUNT_TOKEN }}'
+          credentials_json: ${{ fromJSON(steps.get-gcp-service-account-token.outputs.secrets || '{}').GCP_SERVICE_ACCOUNT_TOKEN }}
 
       - name: Set up GCP Cloud SDK
         if: ${{ steps.check-cluster-config.outputs.cluster-type == 'gke' }}
@@ -187,7 +184,8 @@ jobs:
           install_components: gke-gcloud-auth-plugin
 
       - name: Fetch Grafana Cloud Credentials from Vault
-        uses: grafana/shared-workflows/actions/get-vault-secrets@a37de51f3d713a30a9e4b21bcdfbd38170020593  # v1.3.0
+        id: get-grafana-cloud-secrets
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         env:
           VAULT_REPO_SECRET_NAME: grafana-cloud
         with:
@@ -205,6 +203,13 @@ jobs:
           KUBECONFIG: "${{ github.workspace }}/source/tests/platform/${{ matrix.test }}/kubeconfig.yaml"
           TEST_DIRECTORY: "source/tests/platform/${{ matrix.test }}"
           DELETE_CLUSTER: true
+          GRAFANA_CLOUD_FLEET_MGMT_USER: ${{ fromJSON(steps.get-grafana-cloud-secrets.outputs.secrets).GRAFANA_CLOUD_FLEET_MGMT_USER }}
+          GRAFANA_CLOUD_FLEET_MGMT_TOKEN: ${{ fromJSON(steps.get-grafana-cloud-secrets.outputs.secrets).GRAFANA_CLOUD_FLEET_MGMT_TOKEN }}
+          GRAFANA_CLOUD_METRICS_USERNAME: ${{ fromJSON(steps.get-grafana-cloud-secrets.outputs.secrets).GRAFANA_CLOUD_METRICS_USERNAME }}
+          GRAFANA_CLOUD_LOGS_USERNAME: ${{ fromJSON(steps.get-grafana-cloud-secrets.outputs.secrets).GRAFANA_CLOUD_LOGS_USERNAME }}
+          GRAFANA_CLOUD_TRACES_USERNAME: ${{ fromJSON(steps.get-grafana-cloud-secrets.outputs.secrets).GRAFANA_CLOUD_TRACES_USERNAME }}
+          GRAFANA_CLOUD_OTLP_USERNAME: ${{ fromJSON(steps.get-grafana-cloud-secrets.outputs.secrets).GRAFANA_CLOUD_OTLP_USERNAME }}
+          GRAFANA_CLOUD_RW_POLICY_TOKEN: ${{ fromJSON(steps.get-grafana-cloud-secrets.outputs.secrets).GRAFANA_CLOUD_RW_POLICY_TOKEN }}
         run: |
           make -C "${TEST_DIRECTORY}" clean all
           helm-chart-toolbox/tools/helm-test/helm-test "${TEST_DIRECTORY}"
