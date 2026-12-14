@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 * Update the Docker unit-test runner to fix a crash when reporting RBAC validation tests. (@x1unix)
 * Document the experimental Alloy distroless image option and add an integration test for it. (@x1unix)
 * Add `extraEnv` and `extraEnvFrom` to set environment variables on the Alloy Operator container. Both are rendered with `tpl`. (@mindw)
+* Update Alloy to 1.17.0 (@petewall)
 
 ## 0.10.0
 
