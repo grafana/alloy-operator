@@ -98,9 +98,13 @@ Action discovers every `test-plan.yaml` automatically, so a new directory is pic
 
 When a pull request changes anything that goes into the operator image (`operator/Dockerfile`, `operator/go-overlay/`,
 `operator/watches.yaml`, `operator/helm-charts/`, or the `operator-sdk` submodule), CI builds the image once, loads it
-into each kind cluster, and points the chart at it. Otherwise the tests use the chart's default published image. Test
-plans don't need to do anything for this; [`tests/integration/use-local-image.sh`](tests/integration/use-local-image.sh)
-rewrites a copy of each plan in CI.
+into each kind cluster (never pushing it to a registry), and points the chart at it. Otherwise the tests use the chart's
+default published image. Test plans don't need to do anything for this;
+[`tests/integration/use-local-image.sh`](tests/integration/use-local-image.sh) rewrites a copy of each plan in CI to add
+the image as a dependency and pass
+[`alloy-operator-image-values.yaml`](tests/integration/alloy-operator-image-values.yaml) to Helm. A test that installs
+the operator some other way (such as through a parent chart) can put its own `alloy-operator-image-values.yaml` next to
+its plan.
 
 ## Security scanning
 

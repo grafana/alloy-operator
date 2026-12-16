@@ -30,8 +30,9 @@ on:
 permissions: {}
 
 env:
-  # Where a locally built operator image is tagged, and what the chart is pointed at.
-  LOCAL_IMAGE: ghcr.io/grafana/alloy-operator:ci-local
+  # The locally built operator image. It is loaded into each kind cluster and never
+  # pushed to a registry. tests/integration/alloy-operator-image-values.yaml points the chart at it.
+  LOCAL_IMAGE: alloy-operator:integration-test
 
 jobs:
   # Decides whether the operator image itself changed. If it did, the tests run
@@ -191,8 +192,8 @@ jobs:
           name: operator-image
           path: ${{ runner.temp }}
 
-      # helm-test loads the image from the local Docker daemon into the cluster,
-      # and the chart is pointed at it. Without this the chart's default image is used.
+      # helm-test loads the image from the local Docker daemon into the cluster, and
+      # the chart is pointed at it. Without this the chart's default image is used.
       - name: Use the locally built operator image
         if: needs.changes.outputs.image == 'true'
         env:

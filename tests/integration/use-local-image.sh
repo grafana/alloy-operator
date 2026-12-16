@@ -2,38 +2,27 @@
 # Rewrite an integration test plan so it runs against a locally built operator
 # image instead of the published one.
 #
-#   use-local-image.sh <test-plan.yaml> <image>      e.g. ghcr.io/grafana/alloy-operator:ci-local
+#   use-local-image.sh <test-plan.yaml> <image>      e.g. alloy-operator:integration-test
 #
-# It (1) adds a `dependencies[].image` entry so helm-test loads the image from the
-# local Docker daemon into the cluster, and (2) points the chart's image values at
-# it, for the install and for any upgrade. Edits the plan (and its upgrade values
-# file) in place, so only run this on a disposable checkout.
+# It adds the image as a `dependencies[].image` entry, which makes helm-test load
+# it from the local Docker daemon into the cluster, and passes
+# alloy-operator-image-values.yaml to helm for the install and any upgrade. The
+# values file is the one next to the plan if there is one (for tests that install
+# the operator through a parent chart), otherwise the shared one in
+# tests/integration/. Edits the plan in place, so only run this on a disposable
+# checkout.
 set -euo pipefail
 
-plan="${1:?path to test-plan.yaml}"
-image="${2:?image reference, e.g. ghcr.io/grafana/alloy-operator:ci-local}"
-dir="$(dirname "${plan}")"
+plan="$(realpath "${1:?path to test-plan.yaml}")"
+export IMAGE="${2:?image reference, e.g. alloy-operator:integration-test}"
 
-export IMAGE="${image}"
-export TAG="${image##*:}"
+values="$(dirname "${plan}")/alloy-operator-image-values.yaml"
+[ -f "${values}" ] || values="$(dirname "${plan}")/../alloy-operator-image-values.yaml"
+VALUES_FILE="$(realpath "${values}")"
+export VALUES_FILE
 
-# The parent-chart test installs alloy-operator as a subchart.
-if [[ "$(yq '.subject.path // ""' "${plan}")" == *sample-parent-chart* ]]; then
-  prefix='.["alloy-operator"]'
-else
-  prefix=''
-fi
-
-set_image='.image.tag = strenv(TAG) | .image.pullPolicy = "Never"'
-
-yq -i '.dependencies = [{"image": strenv(IMAGE)}] + (.dependencies // [])' "${plan}"
-yq -i ".subject.values${prefix} |= (${set_image})" "${plan}"
-
-# helm-test ignores inline upgrade values when upgrade.valuesFile is set, so patch
-# the file itself.
-upgrade_file="$(yq '.subject.upgrade.valuesFile // ""' "${plan}")"
-if [ -n "${upgrade_file}" ]; then
-  yq -i "${prefix:-.} |= (${set_image})" "${dir}/${upgrade_file}"
-elif [ "$(yq '.subject.upgrade // ""' "${plan}")" != "" ]; then
-  yq -i ".subject.upgrade.values${prefix} |= (${set_image})" "${plan}"
-fi
+yq -i '
+  .dependencies = [{"image": strenv(IMAGE)}] + (.dependencies // [])
+  | .subject.extraArgs += ["-f", strenv(VALUES_FILE)]
+  | (.subject.upgrade | select(. != null) | .extraArgs) += ["-f", strenv(VALUES_FILE)]
+' "${plan}"
