@@ -1,0 +1,29 @@
+# Go module versions that must be AT LEAST this version when building
+# helm-operator from the operator-sdk submodule. One `module@version` per line,
+# with the reason after a `#`. These are minimums: a pin never lowers a version
+# upstream already has (see scripts/go-overrides.sh).
+#
+# After editing this file (or bumping the submodule) run `make regen-go-overlay`
+# and commit the result. `make check-go-overrides` reports pins that upstream has
+# caught up with; delete those lines.
+#
+# Finding new entries: `make suggest-overrides` lists fixes for the CVEs Trivy
+# finds in the built image. Stdlib CVEs are not fixed here; bump the golang image
+# in operator/Dockerfile.
+
+# --- Direct CVE fixes ---
+github.com/containerd/containerd@v1.7.36        # CVE-2026-46680 (stay on the 1.7 line)
+github.com/klauspost/compress@v1.20.2           # CVE-2026-116591, CVE-2026-63209
+go.opentelemetry.io/otel@v1.48.0                # CVE-2026-29181
+go.opentelemetry.io/otel/sdk@v1.48.0            # CVE-2026-39883
+golang.org/x/net@v0.64.0                        # CVE-2026-78661, CVE-2026-97044, CVE-2026-97047
+google.golang.org/grpc@v1.86.0                  # CVE-2026-84303, CVE-2026-84304, CVE-2026-84445, GHSA-hrxh-6v49-42gf
+oras.land/oras-go/v2@v2.6.2                     # CVE-2026-50151, CVE-2026-50163, CVE-2026-85731
+
+# --- Forced by the x/net fix above, needed to compile (not CVEs themselves) ---
+# x/net v0.64 raises x/crypto, which no longer has the openpgp package that
+# helm 3.18 imports. helm 3.22 uses ProtonMail/go-crypto instead, and it needs
+# k8s client 0.37 and a matching controller-runtime. These may all become
+# unnecessary once upstream moves to helm >= 3.22.
+helm.sh/helm/v3@v3.22.2                         # needed by x/crypto (openpgp removed)
+sigs.k8s.io/controller-runtime@v0.25.3          # needed by k8s client 0.37 (from helm 3.22)
