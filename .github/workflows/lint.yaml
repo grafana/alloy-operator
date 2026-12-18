@@ -13,6 +13,23 @@ permissions: {}
 
 jobs:
 
+  upstream-drift:
+    name: Upstream drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: 'false'
+          submodules: recursive
+      # The operator-sdk submodule is pinned; these fail when something derived
+      # from it needs a human to look.
+      - name: Upstream helm-operator Dockerfile is unchanged
+        run: make check-upstream-dockerfile
+      - name: Go overlay matches the submodule and go-overrides.txt
+        run: make check-go-overlay
+      - name: No stale Go overrides
+        run: make check-go-overrides
+
   actionlint:
     name: GitHub Actions
     runs-on: ubuntu-latest

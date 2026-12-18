@@ -1,0 +1,3 @@
+[submodule "operator-sdk"]
+	path = operator-sdk
+	url = https://github.com/operator-framework/operator-sdk
