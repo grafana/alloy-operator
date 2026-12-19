@@ -1,1 +1,5 @@
 .temp
+
+# Embedded Alloy chart tarballs are fetched at build time (see cmd/fetchcharts)
+internal/charts/embedded/*.tgz
+internal/charts/embedded/*.digest

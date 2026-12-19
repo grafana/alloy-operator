@@ -1,0 +1,8 @@
+# Alloy chart versions embedded into the operator image.
+# Format: "<version> <OCI manifest digest>"; "-" means "record on next fetch".
+# Fetch with: go run ./cmd/fetchcharts   (add -update to fill in digests)
+default 1.17.0
+1.17.0 sha256:e2af4b49a3daac2ef6710c3ee77ea05bee785aa994964b808648a16a90c0147b
+1.16.1 sha256:8824f0eef40576212d2ad7dc4cfc08ffe6423e768354ce057b71406d172a107b
+1.15.0 sha256:2ecc96c05004cc01a45ab23cb390194ad5259ec9d02b42bf148d4468d013aaa3
+1.14.4 sha256:ab01385aae14d4e00d19f0acc52b8359cb10bfea85663c6791809b82ff1cebb0
