@@ -45,5 +45,5 @@ tests:
         - env:
             PROMETHEUS_URL: http://prometheus-server.prometheus.svc:9090/api/v1/query
           queries:
-            - query: helm_operator_build_info{job="alloy-operator"}
+            - query: alloy_operator_build_info{job="alloy-operator"}
               type: promql

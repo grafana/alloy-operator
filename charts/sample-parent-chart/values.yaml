@@ -11,6 +11,14 @@ fullnameOverride: ""
 #          prometheus.exporter.self "default" {}
 alloyInstances: {}
 
+# -- Optionally selects the Alloy Helm chart for an instance, keyed by instance name (the same keys as
+# `alloyInstances`). Rendered as the Alloy resource's top-level `chart` field.
+# Example:
+# alloyCharts:
+#  test1:
+#    version: 1.16.1
+alloyCharts: {}
+
 alloy-operator:
   crds:
     deployAlloyCRD: false

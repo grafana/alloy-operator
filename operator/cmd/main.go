@@ -3,21 +3,25 @@ package main
 
 import (
 	"flag"
-	"log/slog"
+	"fmt"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/go-logr/logr"
+	"github.com/prometheus/client_golang/prometheus"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
+	ctrlmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/grafana/alloy-operator/internal/charts"
 	"github.com/grafana/alloy-operator/internal/controller"
+	"github.com/grafana/alloy-operator/internal/logging"
 )
 
 func main() {
@@ -34,11 +38,22 @@ func main() {
 	flag.StringVar(&registry, "chart-registry", charts.DefaultRegistry, "OCI registry reference (no scheme) for remote charts; empty disables OCI.")
 	flag.StringVar(&repoURL, "chart-repo-url", charts.DefaultRepoURL, "Helm repository URL for remote charts not found in OCI; empty disables it.")
 	flag.StringVar(&cacheDir, "chart-cache-dir", "", "Directory to cache remotely fetched charts; empty keeps them in memory only.")
-	var level slog.LevelVar
-	flag.Func("log-level", "debug|info|warn|error (default info)", func(s string) error { return level.UnmarshalText([]byte(s)) })
+	// Same flag names as operator-sdk's helm-operator, so existing `extraArgs` keep working.
+	var logOpts logging.Options
+	flag.StringVar(&logOpts.Encoder, "zap-encoder", "json", "Log encoding: json or console.")
+	flag.StringVar(&logOpts.Level, "zap-log-level", "info", "Log level: debug, info, error, or a positive integer.")
+	flag.BoolVar(&logOpts.Devel, "zap-devel", false, "Development mode: console encoder and debug level unless set.")
+	// Accepted and ignored, to not break deployments that pass them to helm-operator.
+	for _, name := range []string{"zap-stacktrace-level", "zap-time-encoding", "zap-sample"} {
+		flag.String(name, "", "Ignored; accepted for compatibility with helm-operator.")
+	}
 	flag.Parse()
 
-	logger := logr.FromSlogHandler(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: &level}))
+	logger, err := logging.New(os.Stderr, logOpts)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	ctrl.SetLogger(logger)
 	setup := logger.WithName("setup")
 
@@ -48,6 +63,7 @@ func main() {
 	}
 	store.AllowRemote, store.CacheDir = allowRemote, cacheDir
 	store.Sources = charts.Sources{Registry: registry, RepoURL: repoURL}
+	registerBuildInfo(store.DefaultVersion)
 	setup.Info("charts", "default", store.DefaultVersion, "embedded", store.Versions(), "allowRemote", allowRemote)
 
 	opts := ctrl.Options{
@@ -96,4 +112,18 @@ func main() {
 func fatal(l logr.Logger, err error, msg string) {
 	l.Error(err, msg)
 	os.Exit(1)
+}
+
+// version is set at build time (-ldflags "-X main.version=...").
+var version = "dev"
+
+// registerBuildInfo exposes alloy_operator_build_info (replaces helm-operator's helm_operator_build_info).
+func registerBuildInfo(defaultChart string) {
+	g := prometheus.NewGauge(prometheus.GaugeOpts{
+		Name:        "alloy_operator_build_info",
+		Help:        "A metric with a constant '1' value labeled with the operator version, Go version and default Alloy chart version.",
+		ConstLabels: prometheus.Labels{"version": version, "go_version": runtime.Version(), "default_chart": defaultChart},
+	})
+	g.Set(1)
+	ctrlmetrics.Registry.MustRegister(g)
 }

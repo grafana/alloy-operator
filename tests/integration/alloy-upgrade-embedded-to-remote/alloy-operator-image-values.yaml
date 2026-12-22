@@ -1,0 +1,10 @@
+---
+# Same as ../alloy-operator-image-values.yaml, nested under the subchart name
+# because this test installs alloy-operator through sample-parent-chart.
+alloy-operator:
+  image:
+    registry: docker.io
+    repository: library/alloy-operator
+    tag: integration-test
+    digest: ""
+    pullPolicy: Never

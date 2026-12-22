@@ -1,0 +1,11 @@
+---
+# Points the alloy-operator chart at the operator image built locally by CI
+# (alloy-operator:integration-test). The image is loaded straight into the kind
+# cluster and never pushed to a registry.
+# Applied to a copy of a test plan by use-local-image.sh.
+image:
+  registry: docker.io
+  repository: library/alloy-operator
+  tag: integration-test
+  digest: ""
+  pullPolicy: Never

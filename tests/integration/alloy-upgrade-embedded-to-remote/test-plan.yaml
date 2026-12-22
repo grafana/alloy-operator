@@ -1,0 +1,62 @@
+---
+apiVersion: helm-chart-toolbox.grafana.com/v1
+kind: TestPlan
+name: alloy-upgrade-embedded-to-remote
+
+# Moves an Alloy instance from an embedded chart (1.17.0) to one the operator has to fetch (1.16.0, published to OCI but not embedded).
+subject:
+  releaseName: sample-parent-chart
+  path: ../../../charts/sample-parent-chart
+  valuesFile: values-first.yaml
+
+  upgrade:
+    valuesFile: values-second.yaml
+
+cluster:
+  type: kind
+
+dependencies:
+  # Install the CRD from this repository first, so the Alloy resource can use its `chart` field.
+  - file: ../../../charts/alloy-crd/crds/collectors.grafana.com_alloy.yaml
+  - preset: prometheus
+  - preset: grafana
+    overrides:
+      datasources:
+        datasources.yaml:
+          apiVersion: 1
+          datasources:
+            - name: Prometheus
+              type: prometheus
+              url: http://prometheus-server.prometheus.svc:9090
+              isDefault: true
+
+tests:
+  - type: kubernetes-objects-test
+    values:
+      checks:
+        # After the upgrade the instance must be rendered by the new chart: the Alloy chart labels its objects
+        # with helm.sh/chart=alloy-<version>.
+        - kind: Deployment
+          namespace: default
+          labels:
+            app.kubernetes.io/instance: alloy
+            helm.sh/chart: alloy-1.16.0
+          expect:
+            count: 1
+        # ... and nothing from the previous chart version may be left behind.
+        - kind: Deployment
+          namespace: default
+          labels:
+            app.kubernetes.io/instance: alloy
+            helm.sh/chart: alloy-1.17.0
+          expect:
+            count: 0
+  - type: query-test
+    values:
+      tests:
+        - env:
+            PROMETHEUS_URL: http://prometheus-server.prometheus.svc:9090/api/v1/query
+          queries:
+            # The upgraded instance is healthy and reporting.
+            - query: alloy_build_info{job="integrations/self"}
+              type: promql

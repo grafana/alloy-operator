@@ -151,6 +151,43 @@ Measured by downloading all 68 published versions (0.1.0 to 1.17.0):
 * Embed from a floor of 1.x onward at most. The 0.x charts have a different values layout.
 * Suggested default: the last few minors plus the default version. Anything outside the window is an OCI pull.
 
+## Test strategy
+
+The model changes what can break: the renderer must match Helm, the controller owns lifecycle that helm-operator used
+to own, and chart versions are now a runtime input. Tests by layer, with status:
+
+| Layer | What it proves | Status |
+|---|---|---|
+| Parity (`internal/render/parity_test.go`) | The renderer produces exactly what `helm template` does, for every `ci/*-values.yaml` of every embedded chart | Done (230 scenarios) |
+| RBAC coverage (`internal/render/rbac_test.go`) | Every kind any embedded chart renders is allowed by the operator chart's RBAC, so "just bundle the new chart" cannot fail at runtime on a missing permission | Done |
+| Chart store and fetch (`internal/charts`) | Embedded/cache/remote resolution order, digest and version checks, OCI-to-Helm-repo fallback, size limit, memory and disk cache, remote disabled | Done (httptest repo; OCI itself is covered by the integration test) |
+| Logging flags (`internal/logging`) | helm-operator's `--zap-*` flags and zap-style lowercase levels keep working | Done |
+| Integration, existing suite | The full suite now runs against the image built from the branch (it used to test the published image) | Done in CI plumbing; first local runs below |
+| Integration: `alloy-upgrade-embedded` | An instance moves between two embedded chart versions and the old chart's objects are gone | Done, passes locally |
+| Integration: `alloy-upgrade-embedded-to-remote` | An instance moves from an embedded chart to one fetched at runtime (OCI) | Done, passes locally |
+
+Recommended next, in rough priority order:
+
+1. **Controller tests against a real API server (envtest).** Fast, no cluster: create, spec change prunes, drift repair,
+   finalizer deletion including cluster-scoped objects, `ChartUnavailable` keeps the release, status conditions,
+   `WATCH_NAMESPACE`. Today these are only exercised by hand on kind.
+2. **Adoption from the released operator in CI.** `helm-test` supports `subject.upgrade.path`/`version`: install the
+   published operator chart with an Alloy instance, upgrade to the branch chart and image, and assert the objects now carry
+   `collectors.grafana.com/alloy-name` (only the new operator sets it) and the instance still runs. This is the riskiest
+   user-facing change; it was verified manually only.
+3. **Failure-mode integration tests.** Unknown version with remote disabled keeps the previous chart serving; wrong digest is
+   rejected; remote fetch of a version that exists only in the classic Helm repo (for example 1.13.1) covers the fallback.
+4. **CRD compatibility.** Every Alloy resource in `tests/` and `docs` validates against the new CRD (server-side dry run),
+   and `spec` still accepts arbitrary values.
+5. **Operator lifecycle.** Roll the operator with instances present (no restarts of managed workloads), failover with
+   three replicas while a reconcile is in flight, restart during a chart fetch.
+6. **Security and runtime.** Runs read-only and non-root (the chart's securityContext), OpenShift-style arbitrary UID,
+   `--chart-cache-dir` on a read-only root filesystem, `ownNamespaceOnly`.
+7. **Scale.** Hundreds of `Alloy` resources: reconcile latency and memory (the CR cache is unstructured).
+8. **Fuzzing** `render.Parse` and the chart-ref parser; `govulncheck` (source mode) as a required CI check.
+9. **Release hygiene.** A CI check that `charts.lock` contains the chart version `Chart.yaml` says is current, and that
+   `update-alloy.sh` keeps at least the last N versions embedded (the two upgrade tests name specific versions).
+
 ## Recommendation: stage it, with parity tests as the safety net
 
 1. **Parity harness (1 to 2 days).** For each embedded chart version, render every `ci/*-values.yaml` with the engine
