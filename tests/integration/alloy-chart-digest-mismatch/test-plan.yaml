@@ -1,0 +1,60 @@
+---
+apiVersion: helm-chart-toolbox.grafana.com/v1
+kind: TestPlan
+name: alloy-chart-digest-mismatch
+
+# Asks for chart 1.17.0 with a digest that does not match it. The operator must refuse to use the chart and leave the
+# running 1.16.1 instance alone.
+subject:
+  releaseName: sample-parent-chart
+  path: ../../../charts/sample-parent-chart
+  valuesFile: values-first.yaml
+
+  upgrade:
+    valuesFile: values-second.yaml
+
+cluster:
+  type: kind
+
+dependencies:
+  # Install the CRD from this repository first, so the Alloy resource can use its `chart` field.
+  - file: ../../../charts/alloy-crd/crds/collectors.grafana.com_alloy.yaml
+  - preset: prometheus
+  - preset: grafana
+    overrides:
+      datasources:
+        datasources.yaml:
+          apiVersion: 1
+          datasources:
+            - name: Prometheus
+              type: prometheus
+              url: http://prometheus-server.prometheus.svc:9090
+              isDefault: true
+
+tests:
+  - type: kubernetes-objects-test
+    values:
+      checks:
+        - kind: Deployment
+          namespace: default
+          labels:
+            app.kubernetes.io/instance: alloy
+            helm.sh/chart: alloy-1.16.1
+          expect:
+            count: 1
+        - kind: Deployment
+          namespace: default
+          labels:
+            app.kubernetes.io/instance: alloy
+            helm.sh/chart: alloy-1.17.0
+          expect:
+            count: 0
+  - type: query-test
+    values:
+      tests:
+        - env:
+            PROMETHEUS_URL: http://prometheus-server.prometheus.svc:9090/api/v1/query
+          queries:
+            # The surviving instance is healthy and reporting.
+            - query: alloy_build_info{job="integrations/self"}
+              type: promql

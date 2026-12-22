@@ -1,0 +1,61 @@
+---
+name: Operator Test
+# yamllint disable-line rule:truthy
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - .github/workflows/operator-test.yml
+      - operator/**
+  pull_request:
+    paths:
+      - .github/workflows/operator-test.yml
+      - operator/**
+
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  test:
+    name: Operator unit tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: operator
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: 'false'
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version-file: operator/go.mod
+          cache-dependency-path: operator/go.sum
+
+      # The tests render the charts that are embedded in the image.
+      - name: Fetch the embedded charts
+        run: go run ./cmd/fetchcharts
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race -count=1 ./...
+
+      # A short fuzz run on every change; any crasher fails the job. Longer runs belong in a scheduled job.
+      - name: Fuzz
+        run: |
+          go test ./internal/render -run '^$' -fuzz '^FuzzParse$' -fuzztime 20s
+          go test ./internal/render -run '^$' -fuzz '^FuzzRenderValues$' -fuzztime 40s
+
+      # Fails on any known vulnerability that the operator's code can actually reach.
+      - name: Vulnerability scan
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

@@ -1,0 +1,53 @@
+---
+apiVersion: helm-chart-toolbox.grafana.com/v1
+kind: TestPlan
+name: alloy-chart-unavailable
+
+# Asks for a chart version the operator does not have and may not fetch (remote charts are off). The operator must
+# report it and leave the running instance alone: still on 1.17.0, still serving.
+subject:
+  releaseName: sample-parent-chart
+  path: ../../../charts/sample-parent-chart
+  valuesFile: values-first.yaml
+
+  upgrade:
+    valuesFile: values-second.yaml
+
+cluster:
+  type: kind
+
+dependencies:
+  # Install the CRD from this repository first, so the Alloy resource can use its `chart` field.
+  - file: ../../../charts/alloy-crd/crds/collectors.grafana.com_alloy.yaml
+  - preset: prometheus
+  - preset: grafana
+    overrides:
+      datasources:
+        datasources.yaml:
+          apiVersion: 1
+          datasources:
+            - name: Prometheus
+              type: prometheus
+              url: http://prometheus-server.prometheus.svc:9090
+              isDefault: true
+
+tests:
+  - type: kubernetes-objects-test
+    values:
+      checks:
+        - kind: Deployment
+          namespace: default
+          labels:
+            app.kubernetes.io/instance: alloy
+            helm.sh/chart: alloy-1.17.0
+          expect:
+            count: 1
+  - type: query-test
+    values:
+      tests:
+        - env:
+            PROMETHEUS_URL: http://prometheus-server.prometheus.svc:9090/api/v1/query
+          queries:
+            # The surviving instance is healthy and reporting.
+            - query: alloy_build_info{job="integrations/self"}
+              type: promql

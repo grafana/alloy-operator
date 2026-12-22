@@ -164,29 +164,43 @@ to own, and chart versions are now a runtime input. Tests by layer, with status:
 | Logging flags (`internal/logging`) | helm-operator's `--zap-*` flags and zap-style lowercase levels keep working | Done |
 | Integration, existing suite | The full suite now runs against the image built from the branch (it used to test the published image) | Done in CI plumbing; first local runs below |
 | Integration: `alloy-upgrade-embedded` | An instance moves between two embedded chart versions and the old chart's objects are gone | Done, passes locally |
-| Integration: `alloy-upgrade-embedded-to-remote` | An instance moves from an embedded chart to one fetched at runtime (OCI) | Done, passes locally |
+| Integration: `alloy-upgrade-embedded-to-remote` | An instance moves from an embedded chart to one fetched at runtime (OCI) | Done, passes locally and in CI |
+| Integration: `alloy-upgrade-embedded-to-helm-repo` | Same, to 1.13.1, which exists only in the classic Helm repository (the OCI-to-Helm-repo fallback) | Done, passes locally |
+| Integration: `alloy-chart-unavailable` | A version that is not embedded, with remote fetching off, leaves the running instance on its old chart | Done, passes locally |
+| Integration: `alloy-chart-digest-mismatch` | A digest that does not match the requested chart is refused and the running instance is untouched | Done |
+| Integration: `operator-adoption` | The released (helm-operator) operator is upgraded to the branch image with a live instance; the new operator adopts it and removes the legacy Helm release Secrets | Done, passes locally |
+| Go: `charts.lock` hygiene (`internal/charts/lock_test.go`) | Digests are recorded, the default is embedded, tarballs match the lock, nothing is embedded unpinned, and the upgrade tests only name embedded versions | Done (mutation-checked) |
+| Go: fuzzing (`internal/render/fuzz_test.go`) | `render.Parse` and rendering with arbitrary `spec` values return errors, never panic or emit CRDs | Done; short run in CI |
+| CI: `operator-test.yml` | gofmt, `go vet`, `go test -race`, a short fuzz run and `govulncheck` on every operator change (there was no Go CI before) | Done |
 
 Recommended next, in rough priority order:
 
 1. **Controller tests against a real API server (envtest).** Fast, no cluster: create, spec change prunes, drift repair,
    finalizer deletion including cluster-scoped objects, `ChartUnavailable` keeps the release, status conditions,
-   `WATCH_NAMESPACE`. Today these are only exercised by hand on kind.
-2. **Adoption from the released operator in CI.** `helm-test` supports `subject.upgrade.path`/`version`: install the
-   published operator chart with an Alloy instance, upgrade to the branch chart and image, and assert the objects now carry
-   `collectors.grafana.com/alloy-name` (only the new operator sets it) and the instance still runs. This is the riskiest
-   user-facing change; it was verified manually only.
-3. **Failure-mode integration tests.** Unknown version with remote disabled keeps the previous chart serving; wrong digest is
-   rejected; remote fetch of a version that exists only in the classic Helm repo (for example 1.13.1) covers the fallback.
-4. **CRD compatibility.** Every Alloy resource in `tests/` and `docs` validates against the new CRD (server-side dry run),
+   `WATCH_NAMESPACE`. Today these are only exercised by hand on kind and by the integration tests above.
+2. **CRD compatibility.** Every Alloy resource in `tests/` and `docs` validates against the new CRD (server-side dry run),
    and `spec` still accepts arbitrary values.
-5. **Operator lifecycle.** Roll the operator with instances present (no restarts of managed workloads), failover with
+3. **Operator lifecycle.** Roll the operator with instances present (no restarts of managed workloads), failover with
    three replicas while a reconcile is in flight, restart during a chart fetch.
-6. **Security and runtime.** Runs read-only and non-root (the chart's securityContext), OpenShift-style arbitrary UID,
+4. **Security and runtime.** Runs read-only and non-root (the chart's securityContext), OpenShift-style arbitrary UID,
    `--chart-cache-dir` on a read-only root filesystem, `ownNamespaceOnly`.
-7. **Scale.** Hundreds of `Alloy` resources: reconcile latency and memory (the CR cache is unstructured).
-8. **Fuzzing** `render.Parse` and the chart-ref parser; `govulncheck` (source mode) as a required CI check.
-9. **Release hygiene.** A CI check that `charts.lock` contains the chart version `Chart.yaml` says is current, and that
-   `update-alloy.sh` keeps at least the last N versions embedded (the two upgrade tests name specific versions).
+5. **Scale.** Hundreds of `Alloy` resources: reconcile latency and memory (the CR cache is unstructured).
+6. **Release hygiene.** A CI check that `charts.lock` contains the chart version `Chart.yaml` says is current, and that
+   `update-alloy.sh` keeps at least the last N versions embedded (the lock test already catches a pruned version that a
+   test names, but not a missing newest one).
+
+Known weak spot: a PR that changes only the tests or the chart, with the image unchanged, runs against the published image.
+That is the old operator until this lands, so tests that use the `chart` field only pass when the image is rebuilt. Once the
+native operator is released the published image is the right one and the distinction disappears.
+
+### CRD version
+
+The `chart` field is additive and optional, so `v1alpha1` stays: every existing resource is still valid, and no conversion
+webhook or second served version is needed. Moving to `v1beta1` is a separate stability decision. One compatibility trap:
+an operator that is upgraded while the old `alloy-crd` chart stays installed (the published 1.0.1 has no `chart` field) has
+the field pruned by the API server, so a version pin is silently ignored and the default chart is used. The `alloy-crd`
+release that adds the field must ship with, or before, the operator that needs it, and the operator chart should depend on
+that version.
 
 ## Recommendation: stage it, with parity tests as the safety net
 

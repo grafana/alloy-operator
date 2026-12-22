@@ -60,8 +60,9 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: |
-          # Everything that goes into the operator image.
-          paths=(operator/Dockerfile operator/.dockerignore operator/go.mod operator/go.sum operator/cmd operator/internal)
+          # Everything that goes into the operator image, plus what the adoption test needs the built image for.
+          paths=(operator/Dockerfile operator/.dockerignore operator/go.mod operator/go.sum operator/cmd operator/internal
+                 charts/alloy-operator tests/integration/operator-adoption)
           case "${EVENT_NAME}" in
             pull_request) base="${PR_BASE}" ;;
             push) base="${PUSH_BEFORE}" ;;

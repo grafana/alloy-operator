@@ -1,0 +1,36 @@
+---
+# Phase 2: the operator is upgraded to the locally built native Go image. It must adopt the existing instance.
+alloyInstances:
+  alloy:
+    controller:
+      type: deployment
+    alloy:
+      configMap:
+        content: |-
+          prometheus.exporter.self "default" {}
+
+          prometheus.scrape "default" {
+            targets    = prometheus.exporter.self.default.targets
+            forward_to = [prometheus.remote_write.local_prom.receiver]
+          }
+
+          prometheus.remote_write "local_prom" {
+            endpoint {
+              url = "http://prometheus-server.prometheus.svc:9090/api/v1/write"
+            }
+          }
+
+alloy-operator:
+  # The CRD is applied from this repository (see test-plan.yaml), not from the published alloy-crd chart,
+  # which does not have the `chart` field yet.
+  crds:
+    deployAlloyCRD: false
+    upgradeJob:
+      enabled: false
+  # use-local-image.sh loads this image into the cluster (see tests/integration/use-local-image.sh).
+  image:
+    registry: docker.io
+    repository: library/alloy-operator
+    tag: integration-test
+    digest: ""
+    pullPolicy: Never

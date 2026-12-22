@@ -1,0 +1,63 @@
+---
+apiVersion: helm-chart-toolbox.grafana.com/v1
+kind: TestPlan
+name: operator-adoption
+
+# Upgrades the operator itself from the previously released one (helm-operator based) to the image built from this
+# branch, with a running Alloy instance. The new operator must adopt the instance: take over its objects, remove the
+# legacy Helm release Secrets, and leave the workload serving. Requires the locally built image (values-second.yaml).
+subject:
+  releaseName: sample-parent-chart
+  path: ../../../charts/sample-parent-chart
+  valuesFile: values-first.yaml
+
+  upgrade:
+    valuesFile: values-second.yaml
+
+cluster:
+  type: kind
+
+dependencies:
+  # Install the CRD from this repository first, so the Alloy resource can use its `chart` field.
+  - file: ../../../charts/alloy-crd/crds/collectors.grafana.com_alloy.yaml
+  - preset: prometheus
+  - preset: grafana
+    overrides:
+      datasources:
+        datasources.yaml:
+          apiVersion: 1
+          datasources:
+            - name: Prometheus
+              type: prometheus
+              url: http://prometheus-server.prometheus.svc:9090
+              isDefault: true
+
+tests:
+  - type: kubernetes-objects-test
+    values:
+      checks:
+        # The workload is still there, exactly once, and now carries the labels only the new operator sets.
+        - kind: Deployment
+          namespace: default
+          labels:
+            app.kubernetes.io/instance: alloy
+            collectors.grafana.com/alloy-name: alloy
+          expect:
+            count: 1
+        # The old operator's Helm release records for the instance are gone.
+        - kind: Secret
+          namespace: default
+          labels:
+            owner: helm
+            name: alloy
+          expect:
+            count: 0
+  - type: query-test
+    values:
+      tests:
+        - env:
+            PROMETHEUS_URL: http://prometheus-server.prometheus.svc:9090/api/v1/query
+          queries:
+            # The adopted instance is healthy and reporting.
+            - query: alloy_build_info{job="integrations/self"}
+              type: promql
