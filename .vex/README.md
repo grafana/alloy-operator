@@ -10,8 +10,11 @@ of CVE IDs, every entry is a `not_affected` statement carrying a machine-readabl
 Trivy consumes it (`--vex` / `TRIVY_VEX`) and suppresses only the exact
 `(CVE, package)` pairs that have a written justification. Any HIGH/CRITICAL
 finding **not** covered here is surfaced by the scan (Security tab + job
-summary) as still needing attention. The scan is advisory — it runs on PRs but
-never fails them — see the repository README.
+summary) as still needing attention, and fails the **CVE Scan** job, which builds
+the image locally (nothing is pushed) on every PR that touches the operator.
+The statements below describe the previous helm-operator based image and are
+stale for the native Go operator (its image currently has no findings); prune
+them when a finding needs a new entry.
 
 ## Why these CVEs do not affect us
 
