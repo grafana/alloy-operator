@@ -31,6 +31,7 @@ stay in sync with their sources.
 | `operator/` | The operator itself: `Dockerfile`, `watches.yaml`, the embedded `helm-charts/`, and the `config/` used to generate CRDs and manifests. |
 | `charts/alloy-operator/` | The Alloy Operator Helm chart that users install. `README.md`, `values.schema.json`, and `docs/examples/*/output.yaml` are generated. |
 | `charts/alloy-crd/`, `charts/alloy-helm-chart/`, `charts/sample-parent-chart/` | Supporting charts: the standalone CRD chart, the vendored upstream Alloy chart, and a parent chart used by tests. |
+| `operator-sdk` | Git submodule: upstream operator-sdk source that `helm-operator` is built from. Clone with `--recurse-submodules` (or run `git submodule update --init --depth 1`). Go module minimums live in `operator/go-overrides.txt`, and the generated result in `operator/go-overlay/`. |
 | `tests/integration/` | Integration tests, one directory per scenario, each with a `test-plan.yaml`. |
 | `tests/platform/` | Platform-specific tests such as remote configuration. |
 | `scripts/` | Helper scripts, including `update-alloy.sh`. |
@@ -95,13 +96,50 @@ manifests such as `alloy.yaml` sit alongside it. Copy an existing scenario (for 
 [`tests/integration/basic/`](tests/integration/basic/)) as a starting point. The **Integration Test** GitHub
 Action discovers every `test-plan.yaml` automatically, so a new directory is picked up without further wiring.
 
+When a pull request changes anything that goes into the operator image (`operator/Dockerfile`, `operator/go-overlay/`,
+`operator/watches.yaml`, `operator/helm-charts/`, or the `operator-sdk` submodule), CI builds the image once, loads it
+into each kind cluster (never pushing it to a registry), and points the chart at it. Otherwise the tests use the chart's
+default published image. Test plans don't need to do anything for this;
+[`tests/integration/use-local-image.sh`](tests/integration/use-local-image.sh) rewrites a copy of each plan in CI to add
+the image as a dependency and pass
+[`alloy-operator-image-values.yaml`](tests/integration/alloy-operator-image-values.yaml) to Helm. A test that installs
+the operator some other way (such as through a parent chart) can put its own `alloy-operator-image-values.yaml` next to
+its plan.
+
 ## Security scanning
 
 The operator image is scanned for CVEs by the advisory **CVE Scan** GitHub Action. You can reproduce it locally
-with `make scan` (Trivy, VEX-gated) and `make reachability` (govulncheck). Because nearly all findings come from
-the upstream base image, resolve them by either bumping the base-image digest in
-[`operator/Dockerfile`](operator/Dockerfile) or triaging the finding in the [VEX ledger](.vex/). See the
+with `make scan` (Trivy, VEX-gated) and `make reachability` (govulncheck). See the
 [Security scanning](README.md#security-scanning) section of the README for the full details.
+
+### Fixing a CVE in the operator binary
+
+`helm-operator` is built from the pinned [`operator-sdk`](operator-sdk) submodule, so its Go dependencies are
+upstream's unless we override them:
+
+* **Go standard library (`stdlib`)**: bump the `golang` image (tag and digest) in
+  [`operator/Dockerfile`](operator/Dockerfile).
+* **A Go module**: run `make suggest-overrides`. It builds and scans the image and prints ready-to-paste
+  lines for [`operator/go-overrides.txt`](operator/go-overrides.txt). Add them, then run
+  `make regen-go-overlay` and commit the updated `operator/go-overlay/`. If the build then fails to compile, the
+  fix forces other modules up too; add those under the "Forced by" section with a comment saying why.
+* **No fix available, or not reachable**: triage it in the [VEX ledger](.vex/).
+
+Overrides are minimums: they never lower a version that upstream already has. Run `make check-go-overrides` to find pins
+that upstream has caught up with, and delete them.
+
+### Bumping the operator-sdk submodule
+
+```shell
+git -C operator-sdk fetch --depth 1 origin tag <new-tag> && git -C operator-sdk checkout <new-tag>
+make check-upstream-dockerfile check-go-overrides   # what changed upstream?
+make regen-go-overlay                               # re-apply our minimums to the new go.mod
+```
+
+If `check-upstream-dockerfile` fails, upstream changed `images/helm-operator/Dockerfile`: update
+[`operator/Dockerfile`](operator/Dockerfile) to match, then store the new hash in
+`operator/upstream-dockerfile.sha256`. Also update `OPERATOR_SDK_VERSION` in the Dockerfile. The **Lint** workflow runs
+`check-upstream-dockerfile`, `check-go-overlay` and `check-go-overrides`, so a stale overlay or pin fails CI.
 
 ## Releasing
 

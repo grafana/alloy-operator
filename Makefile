@@ -71,11 +71,76 @@ operator/manifests/operator.yaml: charts/alloy-helm-chart/Chart.yaml
 	cd operator/config/manager && kustomize edit set image controller=${ALLOY_OPERATOR_IMAGE}
 	kustomize build operator/config/default > $@
 
+# helm-operator is built from the operator-sdk git submodule, passed to the
+# Dockerfile as a named build context.
+OPERATOR_SDK_DIR := operator-sdk
+OPERATOR_SDK_VERSION = $(shell git -C $(OPERATOR_SDK_DIR) describe --tags --exact-match 2>/dev/null || echo unknown)
+OPERATOR_SDK_COMMIT = $(shell git -C $(OPERATOR_SDK_DIR) rev-parse HEAD 2>/dev/null || echo unknown)
+OPERATOR_BUILD_ARGS = --build-context operator-sdk=$(OPERATOR_SDK_DIR) \
+	--build-arg OPERATOR_SDK_VERSION=$(OPERATOR_SDK_VERSION) \
+	--build-arg OPERATOR_SDK_COMMIT=$(OPERATOR_SDK_COMMIT)
+OPERATOR_SDK_SUBMODULE_STAMP = $(OPERATOR_SDK_DIR)/go.mod
+
+$(OPERATOR_SDK_SUBMODULE_STAMP):
+	git submodule update --init --depth 1 $(OPERATOR_SDK_DIR)
+
+.PHONY: check-upstream-dockerfile
+check-upstream-dockerfile: $(OPERATOR_SDK_SUBMODULE_STAMP) ## Fail if upstream's helm-operator Dockerfile changed since we last mirrored it.
+	@actual="$$(shasum -a 256 $(OPERATOR_SDK_DIR)/images/helm-operator/Dockerfile | cut -d' ' -f1)"; \
+	expected="$$(cat operator/upstream-dockerfile.sha256)"; \
+	if [ "$$actual" != "$$expected" ]; then \
+		echo "Upstream images/helm-operator/Dockerfile changed ($$actual)."; \
+		echo "Review the diff, update operator/Dockerfile to match, then store the new hash in operator/upstream-dockerfile.sha256."; \
+		exit 1; \
+	fi
+
+# The Go builder image (with digest) from operator/Dockerfile. The overlay is
+# generated with the same toolchain the image build uses.
+GO_BUILDER_IMAGE = $(shell sed -n 's/^FROM --platform=$$BUILDPLATFORM \(golang[^ ]*\) AS builder/\1/p' operator/Dockerfile)
+GO_OVERLAY_DIR := operator/go-overlay
+# Everything the overlay is derived from. If any of it changes, the overlay must be regenerated.
+go-overlay-inputs = cat $(OPERATOR_SDK_DIR)/go.mod $(OPERATOR_SDK_DIR)/go.sum operator/go-overrides.txt scripts/go-overrides.sh; grep ' AS builder$$' operator/Dockerfile
+
+.PHONY: regen-go-overlay
+regen-go-overlay: $(OPERATOR_SDK_SUBMODULE_STAMP) ## Regenerate operator/go-overlay (upstream go.mod/go.sum + operator/go-overrides.txt). Commit the result.
+	mkdir -p $(GO_OVERLAY_DIR)
+	docker run --rm --user $(shell id -u):$(shell id -g) \
+		--env HOME=/tmp --env GOPATH=/tmp/go --env GOCACHE=/tmp/gocache --env GOFLAGS=-buildvcs=false \
+		--volume $(shell pwd)/$(OPERATOR_SDK_DIR):/upstream:ro \
+		--volume $(shell pwd)/scripts:/scripts:ro \
+		--volume $(shell pwd)/operator/go-overrides.txt:/go-overrides.txt:ro \
+		--volume $(shell pwd)/$(GO_OVERLAY_DIR):/out \
+		$(GO_BUILDER_IMAGE) \
+		bash -euc 'cp -r /upstream /tmp/workspace && cd /tmp/workspace && /scripts/go-overrides.sh apply /go-overrides.txt go.mod && cp go.mod go.sum /out/'
+	($(go-overlay-inputs)) | shasum -a 256 | cut -d' ' -f1 > $(GO_OVERLAY_DIR)/inputs.sha256
+
+.PHONY: check-go-overlay
+check-go-overlay: $(OPERATOR_SDK_SUBMODULE_STAMP) ## Fail if operator/go-overlay is out of date with the submodule or go-overrides.txt.
+	@actual="$$( ($(go-overlay-inputs)) | shasum -a 256 | cut -d' ' -f1)"; \
+	if [ "$$actual" != "$$(cat $(GO_OVERLAY_DIR)/inputs.sha256)" ]; then \
+		echo "operator/go-overlay is out of date. Run 'make regen-go-overlay' and commit the result."; \
+		exit 1; \
+	fi
+
+.PHONY: check-go-overrides
+check-go-overrides: $(OPERATOR_SDK_SUBMODULE_STAMP) ## Fail if go-overrides.txt has pins that the upstream go.mod already meets.
+	scripts/go-overrides.sh check operator/go-overrides.txt $(OPERATOR_SDK_DIR)/go.mod
+
+.PHONY: suggest-overrides
+suggest-overrides: ## Build and scan the image, then print go-overrides.txt lines for fixable Go module CVEs.
+	docker buildx build $(OPERATOR_BUILD_ARGS) --platform linux/amd64 --load --tag ${ALLOY_OPERATOR_IMAGE} operator
+ifdef HAS_TRIVY
+	@trivy image --quiet --format json --scanners vuln --severity HIGH,CRITICAL ${ALLOY_OPERATOR_IMAGE} | scripts/suggest-overrides.sh
+else
+	@docker run --volume /var/run/docker.sock:/var/run/docker.sock \
+		aquasec/trivy:latest image --quiet --format json --scanners vuln --severity HIGH,CRITICAL ${ALLOY_OPERATOR_IMAGE} | scripts/suggest-overrides.sh
+endif
+
 .PHONY: build-image
 PLATFORMS ?= linux/arm64,linux/amd64
 build-image: .temp/image-built-${ALLOY_HELM_CHART_VERSION}
-.temp/image-built-${ALLOY_HELM_CHART_VERSION}: operator/Dockerfile operator/watches.yaml $(OPERATOR_ALLOY_HELM_CHART_FILES) charts/alloy-helm-chart/Chart.yaml ## Build docker image with the manager.
-	docker buildx build --platform $(PLATFORMS) --tag ${ALLOY_OPERATOR_IMAGE} operator
+.temp/image-built-${ALLOY_HELM_CHART_VERSION}: operator/Dockerfile $(GO_OVERLAY_DIR)/go.mod $(GO_OVERLAY_DIR)/go.sum $(OPERATOR_SDK_SUBMODULE_STAMP) operator/watches.yaml $(OPERATOR_ALLOY_HELM_CHART_FILES) charts/alloy-helm-chart/Chart.yaml ## Build docker image with the manager.
+	docker buildx build $(OPERATOR_BUILD_ARGS) --platform $(PLATFORMS) --tag ${ALLOY_OPERATOR_IMAGE} operator
 	mkdir -p .temp && touch .temp/image-built-${ALLOY_HELM_CHART_VERSION}
 
 .PHONY: push-image
@@ -153,7 +218,7 @@ test: ## Run all tests.
 VEX_FILE := .vex/alloy-operator.openvex.json
 .PHONY: scan
 scan: ## Build the operator image and scan it for HIGH/CRITICAL CVEs (VEX-gated).
-	docker buildx build --platform linux/amd64 --load --tag ${ALLOY_OPERATOR_IMAGE} operator
+	docker buildx build $(OPERATOR_BUILD_ARGS) --platform linux/amd64 --load --tag ${ALLOY_OPERATOR_IMAGE} operator
 ifdef HAS_TRIVY
 	trivy image --scanners vuln --severity HIGH,CRITICAL --show-suppressed --vex $(VEX_FILE) ${ALLOY_OPERATOR_IMAGE}
 else
@@ -165,7 +230,7 @@ endif
 
 .PHONY: reachability
 reachability: ## Extract the operator's Go binary and run govulncheck reachability analysis.
-	docker buildx build --platform linux/amd64 --load --tag ${ALLOY_OPERATOR_IMAGE} operator
+	docker buildx build $(OPERATOR_BUILD_ARGS) --platform linux/amd64 --load --tag ${ALLOY_OPERATOR_IMAGE} operator
 	@mkdir -p .temp
 	cid="$$(docker create ${ALLOY_OPERATOR_IMAGE})"; \
 		docker cp "$$cid":/usr/local/bin/helm-operator .temp/helm-operator; \
@@ -190,12 +255,12 @@ else
 	docker run --rm --volume $(shell pwd):/src --workdir /src rhysd/actionlint:latest -color $(GITHUB_ACTION_FILES)
 endif
 
-YAML_FILES ?= $(shell find . -name "*.yaml" -not -path "./operator/*" -not -path "./charts/alloy-operator/docs/examples/*/output.yaml" -not -name "kubeconfig.yaml")
+YAML_FILES ?= $(shell find . -name "*.yaml" -not -path "./operator/*" -not -path "./operator-sdk/*" -not -path "./charts/alloy-operator/docs/examples/*/output.yaml" -not -name "kubeconfig.yaml")
 .PHONY: lint-yaml
 lint-yaml: $(YAML_FILES) ## Lint yaml files.
 	@yamllint $(YAML_FILES)
 
-MARKDOWN_FILES ?= $(shell find . -name "*.md" -not -path "./operator/helm-charts/*")
+MARKDOWN_FILES ?= $(shell find . -name "*.md" -not -path "./operator/helm-charts/*" -not -path "./operator-sdk/*")
 .PHONY: lint-markdown
 lint-markdown: $(MARKDOWN_FILES)  ## Lint markdown files.
 ifdef HAS_MARKDOWNLINT
