@@ -26,6 +26,19 @@ spec:
               object represents. Servers may infer this from the endpoint the client
               submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds'
             type: string
+          chart:
+            description: |-
+              Selects the Alloy Helm chart used to render this instance. Omit to use the chart bundled with the
+              operator. Charts that are not bundled are fetched only if the operator allows remote charts.
+            properties:
+              digest:
+                description: Pins the chart tarball by sha256 digest (sha256:<hex>).
+                pattern: ^sha256:[a-f0-9]{64}$
+                type: string
+              version:
+                description: Alloy Helm chart version, for example 1.17.0.
+                type: string
+            type: object
           metadata:
             type: object
           spec:

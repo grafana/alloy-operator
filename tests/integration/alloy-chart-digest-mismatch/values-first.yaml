@@ -1,0 +1,34 @@
+---
+# Alloy instance "alloy" (first phase of this test; see test-plan.yaml).
+alloyInstances:
+  alloy:
+    controller:
+      type: deployment
+    alloy:
+      configMap:
+        content: |-
+          prometheus.exporter.self "default" {}
+
+          prometheus.scrape "default" {
+            targets    = prometheus.exporter.self.default.targets
+            forward_to = [prometheus.remote_write.local_prom.receiver]
+          }
+
+          prometheus.remote_write "local_prom" {
+            endpoint {
+              url = "http://prometheus-server.prometheus.svc:9090/api/v1/write"
+            }
+          }
+
+
+alloyCharts:
+  alloy:
+    version: "1.16.1"
+
+alloy-operator:
+  # The CRD is applied from this repository (see test-plan.yaml), not from the published alloy-crd chart,
+  # which does not have the `chart` field yet.
+  crds:
+    deployAlloyCRD: false
+    upgradeJob:
+      enabled: false

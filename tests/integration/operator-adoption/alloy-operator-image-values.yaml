@@ -1,0 +1,4 @@
+---
+# Deliberately empty. This test installs the previously released operator first and switches to the locally built
+# image in values-second.yaml, so use-local-image.sh must not force the local image on both phases.
+alloy-operator: {}

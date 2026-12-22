@@ -1,0 +1,5 @@
+config
+helm-charts
+watches.yaml
+internal/charts/embedded/*.tgz
+internal/charts/embedded/*.digest

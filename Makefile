@@ -37,6 +37,10 @@ fetch-alloy-chart: charts/alloy-helm-chart/charts/alloy-$(ALLOY_HELM_CHART_VERSI
 
 ##@ Build
 
+.PHONY: test-operator
+test-operator: ## Run the operator's Go tests, including chart-rendering parity with `helm template`.
+	cd operator && go run ./cmd/fetchcharts && go vet ./... && go test ./...
+
 .PHONY: build
 build: charts/alloy-helm-chart/charts/alloy-$(ALLOY_HELM_CHART_VERSION).tgz README.md build-image build-charts build-test-chart update-tests
 
@@ -71,10 +75,13 @@ operator/manifests/operator.yaml: charts/alloy-helm-chart/Chart.yaml
 	cd operator/config/manager && kustomize edit set image controller=${ALLOY_OPERATOR_IMAGE}
 	kustomize build operator/config/default > $@
 
+# Everything the operator image is built from (Go sources, go.mod and the pinned chart list).
+OPERATOR_GO_FILES = $(shell find operator -name '*.go' -o -name go.mod -o -name go.sum -o -name charts.lock | grep -v '/config/')
+
 .PHONY: build-image
 PLATFORMS ?= linux/arm64,linux/amd64
 build-image: .temp/image-built-${ALLOY_HELM_CHART_VERSION}
-.temp/image-built-${ALLOY_HELM_CHART_VERSION}: operator/Dockerfile operator/watches.yaml $(OPERATOR_ALLOY_HELM_CHART_FILES) charts/alloy-helm-chart/Chart.yaml ## Build docker image with the manager.
+.temp/image-built-${ALLOY_HELM_CHART_VERSION}: operator/Dockerfile $(OPERATOR_GO_FILES) charts/alloy-helm-chart/Chart.yaml ## Build docker image with the manager.
 	docker buildx build --platform $(PLATFORMS) --tag ${ALLOY_OPERATOR_IMAGE} operator
 	mkdir -p .temp && touch .temp/image-built-${ALLOY_HELM_CHART_VERSION}
 
