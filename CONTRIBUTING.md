@@ -87,6 +87,17 @@ Helm chart version. To bump it, run:
 
 Then bump the Alloy Operator chart version, add a CHANGELOG entry, and run `make clean build test`.
 
+When the Alloy version changes, delete (or empty) [`operator/IMAGE_REVISION`](operator/IMAGE_REVISION) so the new
+image is tagged with just the Alloy chart version.
+
+### Republishing the image without an Alloy bump
+
+To ship an image fix (e.g. a refreshed base-image package) for the same Alloy version, set
+`operator/IMAGE_REVISION` to the next number. The image is then tagged `<alloy chart version>-<revision>`
+(for example `1.17.0-1`) instead of overwriting `1.17.0`. Set the Alloy Operator chart's `appVersion` to the same
+tag, bump the chart version, and run `make clean build test`. Without the file (or with it empty), the tag is just
+the Alloy chart version.
+
 ## Adding an integration test
 
 Integration tests live under `tests/integration/`, one directory per scenario. Each directory contains a
