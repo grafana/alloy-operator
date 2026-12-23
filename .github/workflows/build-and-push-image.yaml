@@ -8,12 +8,14 @@ on:
     paths:
       - .github/workflows/build-and-push-image.yaml
       - operator/Dockerfile
+      - operator/IMAGE_REVISION
       - operator/watches.yaml
       - operator/helm-charts/**
   pull_request:
     paths:
       - .github/workflows/build-and-push-image.yaml
       - operator/Dockerfile
+      - operator/IMAGE_REVISION
       - operator/watches.yaml
       - operator/helm-charts/**
   workflow_dispatch:
@@ -41,7 +43,17 @@ jobs:
 
       - name: Get Version
         id: get-version
-        run: echo "version=$(yq '.version' operator/helm-charts/alloy/Chart.yaml)" >> "${GITHUB_OUTPUT}"
+        # The image tag is the Alloy chart version, plus "-<revision>" when
+        # operator/IMAGE_REVISION is set. The revision lets us publish a new
+        # immutable tag for the same Alloy version (e.g. to pick up base image
+        # fixes) instead of overwriting it.
+        run: |
+          version="$(yq '.version' operator/helm-charts/alloy/Chart.yaml)"
+          revision="$(tr -d '[:space:]' < operator/IMAGE_REVISION 2>/dev/null || true)"
+          if [ -n "${revision}" ]; then
+            version="${version}-${revision}"
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
 
       - name: Check version
         id: check
@@ -58,6 +70,10 @@ jobs:
           fi
 
           base_version="$(git show "origin/${BASE_REF}:operator/helm-charts/alloy/Chart.yaml" | yq '.version')"
+          base_revision="$(git show "origin/${BASE_REF}:operator/IMAGE_REVISION" 2>/dev/null | tr -d '[:space:]' || true)"
+          if [ -n "${base_revision}" ]; then
+            base_version="${base_version}-${base_revision}"
+          fi
           echo "Base version: ${base_version}"
           echo "Head version: ${HEAD_VERSION}"
 
