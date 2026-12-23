@@ -49,7 +49,10 @@ jobs:
         # fixes) instead of overwriting it.
         run: |
           version="$(yq '.version' operator/helm-charts/alloy/Chart.yaml)"
-          revision="$(tr -d '[:space:]' < operator/IMAGE_REVISION 2>/dev/null || true)"
+          revision=""
+          if [ -f operator/IMAGE_REVISION ]; then
+            revision="$(tr -d '[:space:]' < operator/IMAGE_REVISION)"
+          fi
           if [ -n "${revision}" ]; then
             version="${version}-${revision}"
           fi
@@ -70,7 +73,10 @@ jobs:
           fi
 
           base_version="$(git show "origin/${BASE_REF}:operator/helm-charts/alloy/Chart.yaml" | yq '.version')"
-          base_revision="$(git show "origin/${BASE_REF}:operator/IMAGE_REVISION" 2>/dev/null | tr -d '[:space:]' || true)"
+          base_revision=""
+          if git cat-file -e "origin/${BASE_REF}:operator/IMAGE_REVISION" 2>/dev/null; then
+            base_revision="$(git show "origin/${BASE_REF}:operator/IMAGE_REVISION" | tr -d '[:space:]')"
+          fi
           if [ -n "${base_revision}" ]; then
             base_version="${base_version}-${base_revision}"
           fi
