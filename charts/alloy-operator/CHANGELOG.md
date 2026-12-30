@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+* Rebuild the Alloy Operator image as `1.17.0-1` to refresh the UBI `ca-certificates` package (CVE-2026-114406). The default image tag is now `1.17.0-1`. (@petewall)
+* Record a VEX statement for grpc-gateway CVE-2026-37236 (vulnerable code is not linked). The module itself will be updated when upstream helm-operator releases it. (@petewall)
+
 ## 0.11.0
 
 * Update the Docker unit-test runner to fix a crash when reporting RBAC validation tests. (@x1unix)

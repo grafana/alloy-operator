@@ -11,7 +11,7 @@ The Alloy Operator is a Kubernetes Operator that manages the lifecycle of
 
 | Component        | Version |
 |------------------|---------|
-| Alloy Operator   | 0.11.0 |
+| Alloy Operator   | 0.11.1 |
 | Alloy Helm chart | 1.17.0 |
 | Alloy binary     | v1.23.0 |
 

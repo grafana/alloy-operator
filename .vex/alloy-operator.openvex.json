@@ -4,8 +4,8 @@
   "author": "Grafana Alloy Operator maintainers",
   "role": "Project maintainers",
   "timestamp": "2026-06-16T00:00:00Z",
-  "last_updated": "2026-11-30T00:00:00Z",
-  "version": 2,
+  "last_updated": "2026-12-23T00:00:00Z",
+  "version": 3,
   "tooling": "Reachability for Go entries assessed with govulncheck (binary mode); see .vex/README.md",
   "statements": [
     {
@@ -374,6 +374,19 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "Three gRPC server issues: xDS RBAC fail-open on Metadata/RequestedServerName matchers, an xDS RBAC panic on NOT rules, and an HTTP/2 Rapid Reset mitigation bypass in the server transport. The xDS RBAC code is not linked into the binary at all. The server transport methods are linked, but grpc.NewServer is not, so no gRPC server can be constructed or reached (checked with `go tool nm`/`go tool objdump`). The operator opens no gRPC listener."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-37236"
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/github.com/grpc-ecosystem/grpc-gateway/v2@v2.28.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "The vulnerable function is runtime.(*ServeMux).ServeHTTP (form POST handling with X-HTTP-Method-Override). The module is in the helm-operator binary, but `go tool nm` shows ServeMux.ServeHTTP is not linked, and helm-operator serves no grpc-gateway HTTP endpoint. Fixed in grpc-gateway v2.29.0, which is on operator-sdk master but not yet in a release (latest is v1.42.3); remove this statement once the base image picks it up."
     }
   ]
 }
