@@ -16,10 +16,10 @@ never fails them — see the repository README.
 ## Why these CVEs do not affect us
 
 The operator image is a thin layer over
-`quay.io/operator-framework/helm-operator`: `operator/Dockerfile` copies Helm
-charts onto the upstream base image and changes nothing else. So every finding
-lives in the base image — its UBI 9.x RPMs or the bundled `helm-operator` Go
-binary — and falls into one of three buckets:
+`quay.io/operator-framework/helm-operator`: `operator/Dockerfile` updates the
+base image's UBI packages, copies in the Helm charts, and changes nothing else.
+So every finding lives in the base image — its UBI 9.x RPMs or the bundled
+`helm-operator` Go binary — and falls into one of three buckets:
 
 1. **UBI RPMs (gnutls, openssl-libs, libnghttp2, libarchive, libcap).** The only
    process in the image is the statically linked, `CGO_ENABLED=0` Go
@@ -63,6 +63,8 @@ threat-model reasoning in bucket 1.
   for fixed CVEs stop matching and Trivy reports them as resolved — delete those
   statements. Anything still flagged needs its statement's package version
   updated and its justification re-checked.
+- **RPM findings with a fix available don't need a statement.** The image build
+  runs `microdnf update`, so rebuilding the image picks up the fixed packages.
 - **Adding a finding.** Run `make scan` to get the CVE ID and the exact package
   PURL (the `pkg:...` string Trivy reports). Add a `not_affected` statement
   whose `products[].@id` is that PURL and whose `vulnerability.name` is the CVE

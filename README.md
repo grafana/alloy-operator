@@ -131,7 +131,9 @@ essentially all findings originate from that base image. To resolve a CVE:
 
 1. **Bump the base image** digest in [`operator/Dockerfile`](operator/Dockerfile) to a newer `helm-operator`
    release that ships the fix. This is the real fix, and Renovate opens these digest-bump PRs automatically.
-2. **Triage it** in the [VEX ledger](.vex/) if the finding does not affect this operator — add an OpenVEX
+2. **Rebuild the image** if the finding is in a UBI package. The build runs `microdnf update`, which picks up fixes
+   released since the base image was built.
+3. **Triage it** in the [VEX ledger](.vex/) if the finding does not affect this operator — add an OpenVEX
    `not_affected` statement with a written justification (see [`.vex/README.md`](.vex/README.md)). This keeps an
    auditable rationale for each accepted finding (rather than a bare ignore list) and removes it from the set
    the scan surfaces as still needing attention.

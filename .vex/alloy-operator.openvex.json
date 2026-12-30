@@ -4,8 +4,8 @@
   "author": "Grafana Alloy Operator maintainers",
   "role": "Project maintainers",
   "timestamp": "2026-06-16T00:00:00Z",
-  "last_updated": "2026-12-23T00:00:00Z",
-  "version": 3,
+  "last_updated": "2026-12-30T00:00:00Z",
+  "version": 4,
   "tooling": "Reachability for Go entries assessed with govulncheck (binary mode); see .vex/README.md",
   "statements": [
     {
@@ -387,6 +387,34 @@
       "status": "not_affected",
       "justification": "vulnerable_code_not_in_execute_path",
       "impact_statement": "The vulnerable function is runtime.(*ServeMux).ServeHTTP (form POST handling with X-HTTP-Method-Override). The module is in the helm-operator binary, but `go tool nm` shows ServeMux.ServeHTTP is not linked, and helm-operator serves no grpc-gateway HTTP endpoint. Fixed in grpc-gateway v2.29.0, which is on operator-sdk master but not yet in a release (latest is v1.42.3); remove this statement once the base image picks it up."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-63209",
+        "aliases": ["GHSA-259r-337f-4rfw"]
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/github.com/klauspost/compress@v1.18.4"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "Integer overflow in s2.NewDict leading to an out-of-bounds access in Dict.Encode. The github.com/klauspost/compress/s2 package is not linked into the helm-operator binary; only the module's zstd and internal packages are (checked with `go tool nm`)."
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-50151",
+        "aliases": ["GHSA-jxpm-75mh-9fp7"]
+      },
+      "products": [
+        {
+          "@id": "pkg:golang/oras.land/oras-go/v2@v2.6.0"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Credentials are forwarded to a cross-host Location returned by a malicious registry during a blob upload (blobStore.completePushAfterInitialPost). The function is linked through Helm's registry client, but it only runs when pushing a blob to an OCI registry. The operator never pushes: it only renders and installs the chart baked into the image (watches.yaml points at helm-charts/alloy), which has no dependencies and no OCI references."
     }
   ]
 }

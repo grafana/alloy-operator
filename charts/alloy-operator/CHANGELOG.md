@@ -2,8 +2,10 @@
 
 ## 0.11.1
 
-* Rebuild the Alloy Operator image as `1.17.0-1` to refresh the UBI `ca-certificates` package (CVE-2026-114406). The default image tag is now `1.17.0-1`. (@petewall)
+* Rebuild the Alloy Operator image as `1.17.0-2` to refresh the UBI `ca-certificates` package (CVE-2026-114406). The default image tag is now `1.17.0-2`. (@petewall)
+* Update all UBI packages in the Alloy Operator image to pick up CVE fixes released since the helm-operator base image was built. (@TylerHelmuth)
 * Record a VEX statement for grpc-gateway CVE-2026-37236 (vulnerable code is not linked). The module itself will be updated when upstream helm-operator releases it. (@petewall)
+* Record VEX statements for klauspost/compress CVE-2026-63209 (vulnerable code is not linked) and oras-go CVE-2026-50151 (vulnerable code is not executed). (@TylerHelmuth)
 
 ## 0.11.0
 
